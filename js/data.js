@@ -179,7 +179,7 @@ export function advisorTip(c, allCountries) {
   if (c.res.happy < 30) return 'Народ ворчит! Соцподдержка или пиар — срочно. 🤖';
   if (c.res.army < 20) return 'Армия хилая: соседи уже облизываются. 🪖';
   if (c.res.gold < 30) return 'Казна пуста! Экономика или торговля с соседом. 💰';
-  const enemies = allCountries.filter((x) => x.id !== c.id && x.alive && (c.relations[x.id] ?? 0) < -30);
+  const enemies = allCountries.filter((x) => x.id !== c.id && x.alive && ((c.relations?.[x.id]) ?? 0) < -30);
   if (enemies.length) return `Враждебно настроены: ${enemies.map((e) => e.countryName).join(', ')}. Подумайте о мире… или о бункере.`;
   if ((c.ap || 0) > 2) return 'У вас накопились действия — можно потратить больше обычного!';
   if (c.hasClones) return 'Двойники работают отлично. Надеюсь, никто не узнает. 🎭';

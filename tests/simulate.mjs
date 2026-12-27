@@ -7,10 +7,26 @@ const rng = rngOf(seed, 'simulate');
 let now = 1700000000000;
 let room = initialRoom('WGTEST', 'p1', now, { totalTurns: 5, turnSeconds: 60, totalCountries: 8, mapSeed: seed });
 
+// Имитация Firebase: пустые объекты/массивы исчезают, массивы становятся объектами.
+function firebaseStrip(v) {
+  if (Array.isArray(v)) {
+    if (!v.length) return undefined;
+    const o = {};
+    v.forEach((item, i) => { const sv = firebaseStrip(item); if (sv !== undefined) o[i] = sv; });
+    return Object.keys(o).length ? o : undefined;
+  }
+  if (v && typeof v === 'object') {
+    const o = {};
+    for (const [k, val] of Object.entries(v)) { const sv = firebaseStrip(val); if (sv !== undefined) o[k] = sv; }
+    return Object.keys(o).length ? o : undefined;
+  }
+  return v;
+}
+room = firebaseStrip(room) || {};
 function step(action) {
   now += 10;
   const next = reduce(room, action, now);
-  if (next !== undefined) room = next;
+  if (next !== undefined) room = firebaseStrip(next) || {};
   return next !== undefined;
 }
 function assertInvariants(tag) {

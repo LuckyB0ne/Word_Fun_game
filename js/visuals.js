@@ -99,7 +99,7 @@ export const FLAG_SHAPES = [
 const FLAG_SHAPE_IDS = FLAG_SHAPES.map((s) => s.id);
 export function sanitizeFlag(f) {
   const d = f || {};
-  const rawLayers = d.layers === undefined ? DEFAULT_FLAG.layers : (Array.isArray(d.layers) ? d.layers : Object.values(d.layers || {}));
+  const rawLayers = d.layers === undefined ? [] : (Array.isArray(d.layers) ? d.layers : Object.values(d.layers || {}));
   const layers = rawLayers.slice(0, 24).map((l) => ({
     shape: FLAG_SHAPE_IDS.includes(l.shape) ? l.shape : 'square',
     color: /^#[0-9a-f]{6}$/i.test(l.color || '') ? l.color : '#ffffff',

@@ -91,7 +91,8 @@ async function createFirebaseStore(cfg) {
       const r = ref(db, `rooms/${code}`);
       const res = await runTransaction(r, (cur) => {
         const next = fn(cur || null);
-        return next === undefined ? undefined : next;
+        // Firebase не принимает undefined/NaN в объектах — JSON-проход их убирает
+        return next === undefined ? undefined : JSON.parse(JSON.stringify(next));
       }, { applyLocally: true });
       return { committed: res.committed, snapshot: res.snapshot ? res.snapshot.val() : null };
     },

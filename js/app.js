@@ -123,7 +123,7 @@ async function dispatch(action) {
     return await store.transact(code, (cur) => (cur ? reduce(cur, action, store.now()) : undefined));
   } catch (err) {
     console.error('Ошибка действия', action.type, err);
-    toast('Что-то пошло не так. Попробуй ещё раз.');
+    toast(`Что-то пошло не так: ${String(err?.message || err).slice(0, 110)}`);
     return { committed: false };
   }
 }

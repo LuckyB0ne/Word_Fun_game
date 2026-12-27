@@ -1057,12 +1057,42 @@ function startGame(s, now) {
 }
 
 // ---------- Reducer ----------
+// Firebase не хранит пустые объекты/массивы: после чтения их ключей может не быть.
+// Нормализуем состояние в начале каждой транзакции, чтобы движок не падал на undefined.
+function normalizeState(s) {
+  s.players ||= {}; s.countries ||= {}; s.land ||= {}; s.queue ||= {};
+  s.chat ||= {}; s.news ||= {}; s.privateNews ||= {};
+  s.proposals ||= {}; s.carryProposals ||= {};
+  s.eventChoices ||= {}; s.spectatorVotes ||= {};
+  for (const we of [s.worldEvent, s.worldEvent2]) {
+    if (we) { we.votes ||= {}; we.spectatorVotes ||= {}; }
+  }
+  s.settings = { ...(s.settings || {}) };
+  for (const p of Object.values(s.players)) {
+    p.profileComplete = !!p.profileComplete;
+    p.readyNext = !!p.readyNext;
+    p.donePlanning = !!p.donePlanning;
+  }
+  const defaultStats = { wars: 0, pacts: 0, trades: 0, sanctions: 0, good: 0, spies: 0, caughtSpies: 0, investigations: 0, conquests: 0, clonesEver: false, coups: 0, olympicsHosted: 0, turnsSurvived: 0 };
+  for (const c of Object.values(s.countries)) {
+    c.relations ||= {}; c.effects ||= {}; c.spies ||= {};
+    c.pendingEvents ||= {}; c.offersMade ||= {};
+    c.res = { ...CONFIG.start, econLv: 1, ...(c.res || {}) };
+    c.stats = { ...defaultStats, ...(c.stats || {}) };
+    c.avatar = sanitizeAvatar(c.avatar);
+    c.flag = sanitizeFlag(c.flag);
+    c.govCustom = sanitizeGovCustom(c.govCustom, c.gov);
+    c.alive = c.alive !== false;
+    c.ap = c.ap || 0;
+    c.missedTurns = c.missedTurns || 0;
+    c.lastActiveTurn = c.lastActiveTurn || 0;
+  }
+  return s;
+}
 function markActive(s, c) { if (c) c.lastActiveTurn = s.turn; }
 export function reduce(room, action, now) {
   if (!room || !action || !action.type) return undefined;
-  const s = JSON.parse(JSON.stringify(room));
-  s.land = s.land || {}; s.proposals = s.proposals || {}; s.carryProposals = s.carryProposals || {};
-  s.eventChoices = s.eventChoices || {}; s.spectatorVotes = s.spectatorVotes || {};
+  const s = normalizeState(JSON.parse(JSON.stringify(room)));
   switch (action.type) {
     case 'join': {
       const pid = cleanStr(action.pid, 40);
