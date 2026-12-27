@@ -1291,6 +1291,12 @@ export function reduce(room, action, now) {
       resolveTurn(s, now);
       return s;
     }
+    case 'tutorialDone': {
+      const p = s.players[action.pid];
+      if (!p) return undefined;
+      p.tutorialDone = true;
+      return s;
+    }
     case 'readyNext': {
       if (s.phase !== 'results') return undefined;
       const p = s.players[action.pid];

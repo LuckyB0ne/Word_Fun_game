@@ -7,7 +7,7 @@ export const CONFIG = {
   turnsOptions: [5, 10, 15, 20],
   turnSecondsOptions: [30, 60, 90, 180, 0], // 0 = без таймера (фаза ждёт всех / хоста)
   countriesOptions: [8, 12, 16],
-  resultsSeconds: 25,
+  resultsSeconds: 120, // итоги читают спокойно: экран ждёт кнопку «Дальше», авто-переход — только через 2 минуты
   actionPointsPerTurn: 2,
   actionPointsCap: 4,
   proposalsPerTurn: 3,

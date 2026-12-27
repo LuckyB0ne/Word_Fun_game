@@ -5,7 +5,7 @@ import { CONFIG } from './config.js';
 import {
   GOVS, GOV_IDS, GOV_CUSTOM_NOTES, CROWN_FORMS, CROWN_GEMS, TIMEOUT_POLICIES,
   ACTIONS, ACTION_CATEGORIES, EVENTS, WORLD_EVENTS, OFFICE_DECOR,
-  COUNTRY_NAME_PARTS, CAPITAL_NAMES, advisorTip,
+  COUNTRY_NAME_PARTS, CAPITAL_NAMES, advisorTip, TUTORIAL_STEPS, HELP_TOPICS,
 } from './data.js';
 import {
   reduce, initialRoom, settingsOf, playersList, countriesList, humanCountry, isHost,
@@ -64,19 +64,6 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 const getDeep = (o, path) => path.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
 function setDeep(o, path, val) { const ks = path.split('.'); let cur = o; ks.slice(0, -1).forEach((k) => { cur = cur[k]; }); cur[ks[ks.length - 1]] = val; }
 
-function draftFromPlayer(p) {
-  const base = {
-    nick: p?.nick || ui.nick || '', realName: p?.realName ?? ui.realName ?? '',
-    leaderFirst: '', leaderLast: '', leaderPatronymic: '', countryName: '', capitalName: '',
-    gov: 'democracy', govCustom: sanitizeGovCustom({}, 'democracy'),
-    avatar: clone(DEFAULT_AVATAR), flag: clone(DEFAULT_FLAG),
-  };
-  if (p?.profile) {
-    const pr = clone(p.profile);
-    return { ...base, ...pr, govCustom: sanitizeGovCustom(pr.govCustom, pr.gov || 'democracy'), avatar: sanitizeAvatar(pr.avatar), flag: sanitizeFlag(pr.flag), nick: p.nick || base.nick, realName: p.realName ?? base.realName };
-  }
-  return base;
-}
 function crownFromDraft(d) {
   if (!d || d.gov !== 'monarchy') return null;
   const gc = d.govCustom || {};
@@ -260,151 +247,7 @@ function colorRow(path, colors, cur) {
 }
 function edSection(title, inner) { return `<h3 style="margin:12px 0 2px;font-size:16px">${title}</h3>${inner}`; }
 
-function editorHtml(d) {
-  const step = ui.draftStep;
-  const tabs = [[1, '📝 Профиль'], [2, '🎭 Аватар'], [3, '🏛️ Строй'], [4, '🚩 Флаг']];
-  let body = '';
-  if (step === 1) {
-    body = `
-      <label class="f-label" for="f_nick">Ник в игре</label><input type="text" id="f_nick" data-draftpath="nick" value="${esc(d.nick)}" placeholder="Например, Босс">
-      <label class="f-label" for="f_realName">Настоящее имя</label><input type="text" id="f_realName" data-draftpath="realName" value="${esc(d.realName)}" placeholder="Друзья узнают тебя по нему">
-      <label class="f-label" for="f_leaderFirst">Имя правителя *</label><input type="text" id="f_leaderFirst" data-draftpath="leaderFirst" value="${esc(d.leaderFirst)}" placeholder="Иван">
-      <label class="f-label" for="f_leaderLast">Фамилия</label><input type="text" id="f_leaderLast" data-draftpath="leaderLast" value="${esc(d.leaderLast)}" placeholder="Грозный">
-      <label class="f-label" for="f_leaderPatronymic">Отчество</label><input type="text" id="f_leaderPatronymic" data-draftpath="leaderPatronymic" value="${esc(d.leaderPatronymic)}" placeholder="Иванович">
-      <label class="f-label" for="f_countryName">Название страны *</label>
-      <div style="display:flex;gap:8px"><input type="text" id="f_countryName" data-draftpath="countryName" value="${esc(d.countryName)}" placeholder="Пузырия"><button type="button" class="btn btn-small" data-act="gen-country">🎲 Случайно</button></div>
-      <label class="f-label" for="f_capitalName">Название столицы</label>
-      <div style="display:flex;gap:8px"><input type="text" id="f_capitalName" data-draftpath="capitalName" value="${esc(d.capitalName)}" placeholder="Бублинск"><button type="button" class="btn btn-small" data-act="gen-capital">🎲 Случайно</button></div>`;
-  } else if (step === 2) {
-    const a = d.avatar;
-    body = `
-      <div class="ed-preview"><div id="avatarPreview">${avatarSvg(a, crownFromDraft(d))}</div><div class="hint">Пол, пропорции, лицо, волосы, одежда — всё выбирается.<br>Особенности можно накладывать друг на друга.</div></div>
-      ${edSection('Пол', optChips('avatar.gender', GENDERS, a.gender))}
-      ${edSection('Пропорции: худой ↔ толстый', `<input type="range" min="0" max="100" value="${a.body}" data-range="avatar.body" style="width:100%;height:38px"> <span class="hint" id="bodyVal">${a.body}</span>`)}
-      ${edSection('Цвет кожи', colorRow('avatar.skin', SKINS, a.skin))}
-      ${edSection('Глаза', optChips('avatar.eyes', EYE_STYLES, a.eyes))}
-      ${edSection('Цвет глаз', colorRow('avatar.eyeColor', EYE_COLORS, a.eyeColor))}
-      ${edSection('Уши', optChips('avatar.ears', EAR_STYLES, a.ears))}
-      ${edSection('Нос', optChips('avatar.nose', NOSE_STYLES, a.nose))}
-      ${edSection('Рот', optChips('avatar.mouth', MOUTH_STYLES, a.mouth))}
-      ${edSection('Растительность на лице', optChips('avatar.facialHair', FACIAL_HAIR, a.facialHair))}
-      ${edSection('Причёска', optChips('avatar.hair', HAIR_STYLES, a.hair))}
-      ${edSection('Цвет волос', colorRow('avatar.hairColor', HAIR_COLORS, a.hairColor))}
-      ${edSection('Особенности (можно несколько)', `<div class="swatch-row">${FEATURES.map((f) => `<button type="button" class="chip opt-btn ${a.features?.[f.id] ? 'on' : ''}" data-togglepath="avatar.features.${f.id}">${f.label}</button>`).join('')}</div>`)}
-      ${edSection('Верхняя одежда', optChips('avatar.top', TOP_STYLES, a.top))}
-      ${edSection('Цвет верха', colorRow('avatar.topColor', TOP_COLORS, a.topColor))}
-      ${edSection('Нижняя одежда', optChips('avatar.bottom', BOTTOM_STYLES, a.bottom))}
-      ${edSection('Цвет низа', colorRow('avatar.bottomColor', BOTTOM_COLORS, a.bottomColor))}
-      ${edSection('Головной убор', optChips('avatar.hat', HAT_STYLES, a.hat))}
-      ${edSection('Цвет головного убора', colorRow('avatar.hatColor', HAT_COLORS, a.hatColor))}
-      ${edSection('Очки', optChips('avatar.glasses', GLASSES_STYLES, a.glasses))}
-      ${edSection('Цвет очков', colorRow('avatar.glassesColor', GLASSES_COLORS, a.glassesColor))}
-      ${edSection('Серьги', optChips('avatar.earrings', EARRING_STYLES, a.earrings))}
-      ${edSection('На шее: цепочка / галстук / шарф', optChips('avatar.necklace', NECK_STYLES, a.necklace))}
-      ${edSection('Цвет аксессуара на шее', colorRow('avatar.necklaceColor', NECK_COLORS, a.necklaceColor))}`;
-  } else if (step === 3) {
-    const gc = d.govCustom || {};
-    const accentLabel = { democracy: 'Цвет ленты президента', socialism: 'Цвет знамени', monarchy: 'Цвет короны', dictatorship: 'Цвет фуражки и акцентов' }[d.gov];
-    body = `
-      <div class="gov-grid">${GOV_IDS.map((g) => `<button type="button" class="gov-card ${d.gov === g ? 'on' : ''}" data-act="pick-gov" data-gov="${g}"><div style="font-size:15px;font-weight:900">${GOVS[g].icon} ${GOVS[g].label}</div><div class="hint">${esc(GOVS[g].blurb)}</div></button>`).join('')}</div>
-      <p class="hint mt">✨ ${esc(GOV_CUSTOM_NOTES[d.gov] || '')}</p>
-      <label class="f-label" for="f_title">Титул правителя</label>
-      <select id="f_title" data-changepath="govCustom.title">${(GOVS[d.gov].titleOptions || []).map((t) => `<option value="${esc(t)}" ${gc.title === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
-      <label class="f-label" for="f_motto">Девиз страны (на стене кабинета)</label>
-      <input type="text" id="f_motto" data-draftpath="govCustom.motto" value="${esc(gc.motto || '')}" placeholder="Например: Вперёд, к хаосу!">
-      ${edSection(accentLabel || 'Акцентный цвет', colorRow(d.gov === 'monarchy' ? 'govCustom.crownColor' : 'govCustom.accentColor', [...FLAG_PALETTE, '#f6c343'], d.gov === 'monarchy' ? (gc.crownColor || '#f6c343') : (gc.accentColor || '#c0392b')))}
-      ${d.gov === 'monarchy' ? `
-        <div class="ed-preview"><div id="govPreview">${avatarSvg(d.avatar, crownFromDraft(d))}</div></div>
-        ${edSection('Форма короны', optChips('govCustom.crownForm', CROWN_FORMS, gc.crownForm))}
-        ${edSection('Камень в короне', optChips('govCustom.gem', CROWN_GEMS.map((g) => ({ id: g.id, label: g.label })), gc.gem))}` : ''}
-      ${d.gov === 'socialism' ? edSection('Монумент в кабинете', optChips('govCustom.monument', [{ id: 'statue', label: '🗽 Статуя' }, { id: 'factory', label: '🏭 Завод' }, { id: 'rocket', label: '🚀 Ракета' }, { id: 'columns', label: '🏛️ Колонны' }], gc.monument)) : ''}
-      <label class="f-label" for="f_timeout">Если ход истёк без тебя, игра:</label>
-      <select id="f_timeout" data-changepath="govCustom.timeoutPolicy">${TIMEOUT_POLICIES.map((t) => `<option value="${t.id}" ${gc.timeoutPolicy === t.id ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>
-      <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:800"><input type="checkbox" data-checkpath="govCustom.allowWar" ${gc.allowWar ? 'checked' : ''} style="width:22px;height:22px"> Разрешаю автоматике начинать войны без меня (по умолчанию — нет)</label>`;
-  } else {
-    const f = d.flag;
-    const layers = list(f.layers);
-    const li = Math.min(ui.flagLayerIdx, Math.max(0, layers.length - 1));
-    const L = layers[li];
-    const presetBtn = (id, label) => `<button type="button" class="chip opt-btn" data-act="flag-preset" data-preset="${id}">${label}</button>`;
-    body = `
-      <div class="ed-preview"><div id="flagPreview">${flagSvg(f, 'flag-big')}</div></div>
-      <div class="swatch-row">${presetBtn('h3', '↕ Триколор')}${presetBtn('v3', '↔ Триколор')}${presetBtn('cross', '✚ Крест')}${presetBtn('circle', '● Круг')}${presetBtn('nordic', 'Скандинавский крест')}${presetBtn('sunny', '☀️ Солнечный')}</div>
-      ${edSection('Цвет холста (фона)', colorRow('flag.bg', FLAG_PALETTE, f.bg))}
-      ${edSection('Добавить форму (появится слой)', `<div class="swatch-row">${FLAG_SHAPES.map((s) => `<button type="button" class="chip opt-btn" data-act="flag-add" data-shape="${s.id}">${s.icon} ${esc(s.label)}</button>`).join('')}</div>`)}
-      <h3 style="margin:12px 0 2px;font-size:16px">Слои флага</h3>
-      <div class="swatch-row">${layers.map((l, i) => `<button type="button" class="chip opt-btn ${i === li ? 'on' : ''}" data-act="flag-select" data-idx="${i}">${i + 1}. ${esc(FLAG_SHAPES.find((s) => s.id === l.shape)?.label || l.shape)} <span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${l.color};border:1px solid #26384a"></span></button>`).join('') || '<span class="hint">Слоёв нет — один холст</span>'}</div>
-      ${L ? `
-        ${edSection('Цвет выбранного слоя', colorRow('flaglayer.color', FLAG_PALETTE, L.color))}
-        ${edSection('Положение и размер слоя', `
-          <label class="f-label" style="margin-top:4px">↔ Горизонтально: <span id="flxVal">${L.x}</span></label><input type="range" min="-20" max="120" value="${L.x}" data-flagslider="x" style="width:100%;height:36px">
-          <label class="f-label">↕ Вертикально: <span id="flyVal">${L.y}</span></label><input type="range" min="-20" max="120" value="${L.y}" data-flagslider="y" style="width:100%;height:36px">
-          <label class="f-label">⤢ Размер: <span id="flsVal">${L.size}</span></label><input type="range" min="4" max="160" value="${L.size}" data-flagslider="size" style="width:100%;height:36px">
-          <label class="f-label">⟳ Угол: <span id="flrVal">${L.rot}°</span></label><input type="range" min="-180" max="180" value="${L.rot}" data-flagslider="rot" style="width:100%;height:36px">`)}
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-          <button type="button" class="btn btn-small" data-act="flag-duplicate">⧉ Дублировать</button>
-          <button type="button" class="btn btn-small" data-act="flag-up">⬆ Выше</button>
-          <button type="button" class="btn btn-small" data-act="flag-down">⬇ Ниже</button>
-          <button type="button" class="btn btn-red btn-small" data-act="flag-delete">🗑 Удалить слой</button>
-        </div>` : ''}
-      <p class="hint mt">Так можно собрать и настоящие флаги: например, триколор, крест или круг с полумесяцем.</p>`;
-  }
-  return `
-  <div class="card mt">
-    <h2>🧑‍🎨 Твой правитель</h2>
-    <div class="editor-tabs">${tabs.map(([n, label]) => `<button type="button" class="chip ${step === n ? 'on' : ''}" data-act="ed-step" data-step="${n}">${label}</button>`).join('')}</div>
-    ${body}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
-      ${step > 1 ? '<button type="button" class="btn" data-act="ed-back">← Назад</button>' : ''}
-      ${step < 4 ? '<button type="button" class="btn btn-blue" data-act="ed-next">Дальше →</button>' : ''}
-      <button type="button" class="btn btn-green" data-act="save-profile">💾 Готово: сохранить правителя</button>
-    </div>
-  </div>`;
-}
-
 // ---------- Лобби ----------
-function renderLobby(me) {
-  const host = isHost(room, pid);
-  const st = settingsOf(room);
-  const players = playersList(room);
-  const joinUrl = `${location.origin}${location.pathname}#/room/${room.code}`;
-  const suggested = suggestedCountries(room);
-  if (!ui.draft && me) ui.draft = draftFromPlayer(me);
-  appEl.innerHTML = `
-  <div class="lobby-head">
-    <div class="room-code">🌍 ${esc(room.code)}</div>
-    <p class="hint">Друзья заходят по ссылке или коду. Хост — ты: выбираешь условия и жмёшь старт.</p>
-    <div class="qr-box">${qrSvg(joinUrl)}</div>
-    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-      <button class="btn btn-small btn-gold" data-act="copy-link">🔗 Копировать ссылку</button>
-      <button class="btn btn-small" data-act="go-home">🏠 На главную</button>
-    </div>
-  </div>
-  <div class="players-grid">
-    ${players.map((p) => `
-    <div class="player-card ${p.id === pid ? 'me' : ''}">
-      ${p.profile ? avatarSvg(p.profile.avatar, p.profile.gov === 'monarchy' ? crownFromDraft({ gov: p.profile.gov, govCustom: p.profile.govCustom, avatar: p.profile.avatar }) : null) : '<div style="font-size:52px">👤</div>'}
-      <div><b>${esc(p.nick)}</b>${isHost(room, p.id) ? ' 👑' : ''} ${p.realName ? `<span class="realname">${esc(p.realName)}</span>` : ''}</div>
-      ${p.profile ? `<div class="hint">${esc(titleOfGov(p.profile.gov))} ${esc([p.profile.leaderFirst, p.profile.leaderLast, p.profile.leaderPatronymic].filter(Boolean).join(' '))}</div><div><b>${esc(p.profile.countryName)}</b></div><div>${flagSvg(p.profile.flag, 'flag-small')}</div>` : '<div class="hint">ещё собирает правителя…</div>'}
-      <span class="ready-badge ${p.profileComplete ? 'ready-yes' : 'ready-no'}">${p.profileComplete ? '✅ Готов' : '✏️ Собирает…'}</span>
-    </div>`).join('')}
-  </div>
-  ${(ui.showEditor || !me?.profileComplete) ? editorHtml(ui.draft || draftFromPlayer(me)) : `
-    <div class="card mt center"><button class="btn btn-blue" data-act="open-editor">✏️ Изменить правителя</button></div>`}
-  ${host ? `
-  <div class="card mt">
-    <h2>👑 Условия игры (ты — хост)</h2>
-    <div class="settings-grid">
-      <div><label class="f-label" for="setTurns">Ходов в партии</label><select id="setTurns" data-setting="totalTurns">${CONFIG.turnsOptions.map((n) => `<option value="${n}" ${st.totalTurns === n ? 'selected' : ''}>${n} ходов</option>`).join('')}</select></div>
-      <div><label class="f-label" for="setSec">Время на ход</label><select id="setSec" data-setting="turnSeconds">${CONFIG.turnSecondsOptions.map((n) => `<option value="${n}" ${st.turnSeconds === n ? 'selected' : ''}>${n === 0 ? 'Без таймера' : n + ' сек'}</option>`).join('')}</select></div>
-      <div><label class="f-label" for="setCountries">Всего стран (игроки + боты)</label><select id="setCountries" data-setting="totalCountries">${CONFIG.countriesOptions.map((n) => `<option value="${n}" ${st.totalCountries === n ? 'selected' : ''}>${n} стран${n === suggested ? ' — рекомендует игра' : ''}</option>`).join('')}</select><div class="hint">Игра предлагает ${suggested} при ${players.length} игроках. Размер страны выбрать нельзя — карта случайная, но тип власти слегка влияет на место.</div></div>
-    </div>
-    <p class="hint mt">🗺️ Карту хост не видит заранее: мир случайный, столицы получают имена правителей, а размер страны от типа власти зависит лишь чуть-чуть (место на карте), не напрямую.</p>
-    <button class="btn btn-green btn-xl btn-block mt" data-act="start-game">🚀 Начать игру</button>
-    <p class="hint center mt">Не успели собрать правителя? Им сгенерируется случайный — партию это не остановит.</p>
-  </div>` : `<div class="card mt center"><h2>⏳ Ждём хоста…</h2><p class="hint">Хост выберет условия и начнёт. Собери своего правителя выше!</p></div>`}`;
-}
-
 // ---------- Карта ----------
 function mapSvg(polys, total) {
   const pctOf = {};
@@ -635,38 +478,6 @@ function resultsHtml(mine) {
       : '<p class="hint center mt">Следующий ход начнётся сам через несколько секунд.</p>'}
   </div>`;
 }
-function gameHtml() {
-  const me = myPlayer();
-  const mine = myCountry();
-  const st = settingsOf(room);
-  const polys = computePolygons(room);
-  const total = totalLandArea(room);
-  const turnLabel = room.phase === 'results' ? room.resolvedTurn : room.turn;
-  const unread = list(room.chat).filter((m) => m.at > ui.lastReadChatAt && m.fromPid !== pid).length;
-  let view = '';
-  if (ui.tab === 'office') view = officeHtml(mine, polys, total);
-  else if (ui.tab === 'map') view = `<div class="map-wrap">${mapSvg(polys, total)}</div><p class="hint center mt">Нажми на страну, чтобы посмотреть правителя и подействовать.</p><div class="country-list">${countriesList(room).slice().sort((a, b) => ((polys[b.id]?.area || 0) - (polys[a.id]?.area || 0))).map((c) => countryCardHtml(c, polys, total, mine)).join('')}</div>`;
-  else if (ui.tab === 'chat') view = chatHtml(mine);
-  else view = `<div class="card"><h2>📰 Новости мира</h2><div class="mt">${newsHtml(null)}</div></div>`;
-  return `
-  <div class="hud">
-    <div class="hud-card hud-player">${mine ? avatarForCountry(mine) : '<div style="font-size:36px">👀</div>'}<div><div class="hud-label">ИГРОК</div><div class="hud-big" style="font-size:15px">${esc(mine ? mine.countryName : 'Зритель')}</div><div class="hint">${esc(mine ? mine.leaderName : (me?.nick || ''))}</div></div></div>
-    <div class="hud-card"><div class="hud-label">ХОД</div><div class="hud-big">${turnLabel} / ${st.totalTurns}</div><div class="hint">📅 фаза: ${room.phase === 'planning' ? 'решения' : room.phase === 'results' ? 'итоги' : room.phase}</div></div>
-    <div class="hud-card"><div class="hud-label">ВРЕМЯ ХОДА</div><div class="hud-big" id="timerText">--:--</div><div class="timer-bar-wrap"><div class="timer-bar" id="timerBar" style="width:100%"></div></div></div>
-    <div class="hud-card"><div class="hud-label">РЕСУРСЫ</div><div style="font-weight:900;font-size:15px">💰 ${mine?.res.gold ?? '—'}&nbsp; ⭐ ${mine?.res.influence ?? '—'}<br>🪖 ${mine?.res.army ?? '—'}&nbsp; 😊 ${mine?.res.happy ?? '—'}</div></div>
-  </div>
-  ${resultsHtml(mine)}
-  ${worldEventCardHtml(room.worldEvent, false)}
-  ${room.worldEvent2 ? worldEventCardHtml(room.worldEvent2, true) : ''}
-  <div class="tabs">
-    <button type="button" class="btn tab-btn ${ui.tab === 'office' ? 'on' : ''}" data-act="tab" data-tab="office">🏛️ Кабинет</button>
-    <button type="button" class="btn tab-btn ${ui.tab === 'map' ? 'on' : ''}" data-act="tab" data-tab="map">🗺️ Карта</button>
-    <button type="button" class="btn tab-btn ${ui.tab === 'chat' ? 'on' : ''}" data-act="tab" data-tab="chat">💬 Чат ${ui.tab !== 'chat' && unread ? `<span class="unread">${unread}</span>` : ''}</button>
-    <button type="button" class="btn tab-btn ${ui.tab === 'news' ? 'on' : ''}" data-act="tab" data-tab="news">📰 Новости</button>
-    <button type="button" class="btn tab-btn" data-act="go-home">🚪 Выйти</button>
-  </div>
-  ${view}`;
-}
 function finishedHtml() {
   const cs = countriesList(room).slice().sort((a, b) => ((b.score?.total ?? scoreOf(room, b).total) - (a.score?.total ?? scoreOf(room, a).total)));
   const polys = computePolygons(room);
@@ -813,27 +624,6 @@ function rememberName(nick, real) {
   ui.nick = nick; ui.realName = real;
   try { localStorage.setItem('wg_name', nick); localStorage.setItem('wg_real', real); } catch { /* ignore */ }
 }
-async function enterFromLanding(solo) {
-  const nickEl = document.getElementById('nickIn');
-  const realEl = document.getElementById('realIn');
-  const nick = cleanStr(nickEl?.value || ui.nick || (solo ? 'Правитель' : ''), 20);
-  const real = cleanStr(realEl?.value || ui.realName, 24);
-  if (!nick) { toast('Напиши свой ник — без него друзья тебя не узнают 👤'); nickEl?.focus(); return; }
-  rememberName(nick, real);
-  const c = await createRoom();
-  if (!c) { toast('Комната не создалась. Попробуй ещё раз.'); return; }
-  sessionStorage.setItem('wg_pending', JSON.stringify({ code: c, nick, realName: real }));
-  location.hash = '#/room/' + c;
-  if (solo) {
-    await subscribeRoom(c);
-    await dispatch({ type: 'join', pid, nick, realName: real });
-    const prof = randomProfile(rngOf(Date.now(), 'solo'), nick);
-    prof.leaderFirst = nick;
-    await dispatch({ type: 'setProfile', pid, profile: prof, nick, realName: real });
-    await dispatch({ type: 'start', pid });
-    toast('🎲 Соло-партия с ботами началась! Выбери действия в кабинете.');
-  }
-}
 function flagPreset(kind) {
   const f = ui.draft.flag;
   const strip = (color, x, y, size, shape = 'stripH') => ({ shape, color, x, y, size, rot: 0 });
@@ -941,7 +731,7 @@ document.addEventListener('click', async (ev) => {
     rememberName(cleanStr(d.nick || ui.nick, 20), cleanStr(d.realName || '', 24));
     const { nick, realName, ...profile } = d;
     const res = await dispatch({ type: 'setProfile', pid, profile, nick, realName });
-    if (res?.committed) { ui.showEditor = false; toast('🎉 Правитель сохранён! Теперь кнопка старта у хоста.'); }
+    if (res?.committed) { ui.showEditor = false; render(); toast('🎉 Правитель сохранён! Теперь кнопка старта у хоста.'); }
     else toast('Не сохранилось — ты в лобби? Профиль меняется только до старта.');
     return;
   }
@@ -1182,3 +972,662 @@ window.gameApi = {
   if (q.get('room') && !location.hash) location.hash = '#/room/' + q.get('room').toUpperCase();
   await onRoute();
 })();
+
+
+// ============================================================
+// ПРОТОТИП 2 (v2 layout): экраны Clash Royale-стиля с нижней
+// панелью и свайпом, редактор с закреплённым превью, обучение,
+// автозасейв профиля. Функции ниже переопределяют старые
+// (draftFromPlayer, enterFromLanding, editorHtml, renderLobby,
+// gameHtml) — в JS побеждает последнее объявление.
+// ============================================================
+
+ui.edCat = ui.edCat || {};
+ui.actCat = ui.actCat || 'all';
+ui.pickAction = ui.pickAction || null;
+ui.tutStep = ui.tutStep || 0;
+ui.tutOpen = !!ui.tutOpen;
+ui.helpTopic = ui.helpTopic || null;
+
+// ---------- Бэкап профиля и автозасейв ----------
+function v2ProfileBackupLoad() {
+  try {
+    const raw = localStorage.getItem('wg_last_profile');
+    if (!raw) return null;
+    const v = JSON.parse(raw);
+    return v && v.profile ? v : null;
+  } catch { return null; }
+}
+function v2ProfileBackupSave() {
+  if (!ui.draft) return;
+  try {
+    const { nick, realName, ...profile } = ui.draft;
+    localStorage.setItem('wg_last_profile', JSON.stringify({ nick: nick || ui.nick || '', realName: realName ?? ui.realName ?? '', profile }));
+  } catch { /* ignore */ }
+}
+let v2SaveTimer = null;
+function scheduleDraftSave() {
+  if (!ui.showEditor || !ui.draft) return;
+  v2ProfileBackupSave();
+  clearTimeout(v2SaveTimer);
+  v2SaveTimer = setTimeout(() => {
+    if (!ui.draft) return;
+    const { nick, realName, ...profile } = ui.draft;
+    rememberName(cleanStr(nick || ui.nick, 20), cleanStr(realName ?? '', 24));
+    dispatch({ type: 'setProfile', pid, profile, nick, realName });
+  }, 700);
+}
+
+function draftFromPlayer(p) {
+  const backup = v2ProfileBackupLoad();
+  const base = {
+    nick: p?.nick || backup?.nick || ui.nick || '', realName: p?.realName ?? backup?.realName ?? ui.realName ?? '',
+    leaderFirst: '', leaderLast: '', leaderPatronymic: '', countryName: '', capitalName: '',
+    gov: 'democracy', govCustom: sanitizeGovCustom({}, 'democracy'),
+    avatar: clone(DEFAULT_AVATAR), flag: clone(DEFAULT_FLAG),
+  };
+  const fromBackup = backup?.profile ? clone(backup.profile) : null;
+  if (p?.profile) {
+    const pr = clone(p.profile);
+    return { ...base, ...(fromBackup || {}), ...pr, govCustom: sanitizeGovCustom(pr.govCustom, pr.gov || 'democracy'), avatar: sanitizeAvatar(pr.avatar), flag: sanitizeFlag(pr.flag), nick: p.nick || base.nick, realName: p.realName ?? base.realName };
+  }
+  if (fromBackup) {
+    return { ...base, ...fromBackup, govCustom: sanitizeGovCustom(fromBackup.govCustom, fromBackup.gov || 'democracy'), avatar: sanitizeAvatar(fromBackup.avatar), flag: sanitizeFlag(fromBackup.flag) };
+  }
+  return base;
+}
+
+async function enterFromLanding(solo) {
+  const nickEl = document.getElementById('nickIn');
+  const realEl = document.getElementById('realIn');
+  const nick = cleanStr(nickEl?.value || ui.nick || (solo ? 'Правитель' : ''), 20);
+  const real = cleanStr(realEl?.value || ui.realName, 24);
+  if (!nick) { toast('Напиши свой ник — без него друзья тебя не узнают 👤'); nickEl?.focus(); return; }
+  rememberName(nick, real);
+  const c = await createRoom();
+  if (!c) { toast('Комната не создалась. Попробуй ещё раз.'); return; }
+  sessionStorage.setItem('wg_pending', JSON.stringify({ code: c, nick, realName: real }));
+  location.hash = '#/room/' + c;
+  if (solo) {
+    await subscribeRoom(c);
+    await dispatch({ type: 'join', pid, nick, realName: real });
+    // Соло берёт СОХРАНЁННОГО персонажа, если он есть (раньше тут всегда был рандом — тот самый баг).
+    const backup = v2ProfileBackupLoad();
+    let prof;
+    if (backup?.profile) {
+      const bp = clone(backup.profile);
+      const rngN = rngOf(Date.now(), 'solo-name');
+      const part = COUNTRY_NAME_PARTS[Math.floor(rngN() * COUNTRY_NAME_PARTS.length)];
+      const gov = GOV_IDS.includes(bp.gov) ? bp.gov : 'democracy';
+      prof = {
+        leaderFirst: cleanStr(bp.leaderFirst, 20) || nick,
+        leaderLast: cleanStr(bp.leaderLast, 24),
+        leaderPatronymic: cleanStr(bp.leaderPatronymic, 24),
+        countryName: cleanStr(bp.countryName, 28) || (part[0] + part[1]),
+        capitalName: cleanStr(bp.capitalName, 28) || 'Столица',
+        gov, govCustom: sanitizeGovCustom(bp.govCustom, gov),
+        avatar: sanitizeAvatar(bp.avatar), flag: sanitizeFlag(bp.flag),
+      };
+    } else {
+      prof = randomProfile(rngOf(Date.now(), 'solo'), nick);
+      prof.leaderFirst = nick;
+    }
+    await dispatch({ type: 'setProfile', pid, profile: prof, nick, realName: real });
+    await dispatch({ type: 'start', pid });
+    toast('🎲 Соло-партия с ботами началась! Выбери действия в кабинете.');
+  }
+}
+
+// ---------- Редактор v2: превью сверху всегда, категории снизу ----------
+function editorHtml(d) {
+  const step = ui.draftStep || 1;
+  const cats = {
+    2: [['face', '👤 Лицо'], ['hair', '💇 Волосы'], ['body', '🧍 Тело'], ['clothes', '👕 Одежда'], ['acc', '🕶️ Аксессуары']],
+    3: [['gov', '🏛️ Строй'], ['style', '✨ Стиль'], ['auto', '🤖 Автоматика']],
+    4: [['shapes', '➕ Фигуры'], ['layer', '🎚️ Слой'], ['bg', '🎨 Фон и готовые']],
+  };
+  const defaultCat = { 2: 'face', 3: 'gov', 4: 'shapes' };
+  const cat = step === 1 ? '' : (ui.edCat[step] || defaultCat[step]);
+  let opts = '';
+  if (step === 1) {
+    opts = `
+      <label class="f-label" for="f_nick">Ник в игре</label><input type="text" id="f_nick" data-draftpath="nick" value="${esc(d.nick)}" placeholder="Например, Босс">
+      <label class="f-label" for="f_realName">Настоящее имя</label><input type="text" id="f_realName" data-draftpath="realName" value="${esc(d.realName)}" placeholder="Друзья узнают тебя по нему">
+      <label class="f-label" for="f_leaderFirst">Имя правителя *</label><input type="text" id="f_leaderFirst" data-draftpath="leaderFirst" value="${esc(d.leaderFirst)}" placeholder="Иван">
+      <label class="f-label" for="f_leaderLast">Фамилия</label><input type="text" id="f_leaderLast" data-draftpath="leaderLast" value="${esc(d.leaderLast)}" placeholder="Грозный">
+      <label class="f-label" for="f_leaderPatronymic">Отчество</label><input type="text" id="f_leaderPatronymic" data-draftpath="leaderPatronymic" value="${esc(d.leaderPatronymic)}" placeholder="Иванович">
+      <label class="f-label" for="f_countryName">Название страны *</label>
+      <div style="display:flex;gap:8px"><input type="text" id="f_countryName" data-draftpath="countryName" value="${esc(d.countryName)}" placeholder="Пузырия"><button type="button" class="btn btn-small" data-act="gen-country">🎲 Случайно</button></div>
+      <label class="f-label" for="f_capitalName">Название столицы</label>
+      <div style="display:flex;gap:8px"><input type="text" id="f_capitalName" data-draftpath="capitalName" value="${esc(d.capitalName)}" placeholder="Бублинск"><button type="button" class="btn btn-small" data-act="gen-capital">🎲 Случайно</button></div>
+      <p class="hint mt">✨ Всё сохраняется само, как только ты что-то меняешь.</p>`;
+  } else if (step === 2) {
+    const a = d.avatar;
+    if (cat === 'face') {
+      opts = `
+        ${edSection('Пол', optChips('avatar.gender', GENDERS, a.gender))}
+        ${edSection('Глаза', optChips('avatar.eyes', EYE_STYLES, a.eyes))}
+        ${edSection('Цвет глаз', colorRow('avatar.eyeColor', EYE_COLORS, a.eyeColor))}
+        ${edSection('Уши', optChips('avatar.ears', EAR_STYLES, a.ears))}
+        ${edSection('Нос', optChips('avatar.nose', NOSE_STYLES, a.nose))}
+        ${edSection('Рот', optChips('avatar.mouth', MOUTH_STYLES, a.mouth))}
+        ${edSection('Растительность на лице', optChips('avatar.facialHair', FACIAL_HAIR, a.facialHair))}
+        ${edSection('Особенности (можно несколько)', `<div class="swatch-row">${FEATURES.map((f) => `<button type="button" class="chip opt-btn ${a.features?.[f.id] ? 'on' : ''}" data-togglepath="avatar.features.${f.id}">${f.label}</button>`).join('')}</div>`)}`;
+    } else if (cat === 'hair') {
+      opts = `
+        ${edSection('Причёска', optChips('avatar.hair', HAIR_STYLES, a.hair))}
+        ${edSection('Цвет волос', colorRow('avatar.hairColor', HAIR_COLORS, a.hairColor))}`;
+    } else if (cat === 'body') {
+      opts = `
+        ${edSection('Пропорции: худой ↔ толстый', `<input type="range" min="0" max="100" value="${a.body}" data-range="avatar.body" style="width:100%;height:38px"> <span class="hint" id="bodyVal">${a.body}</span>`)}
+        ${edSection('Цвет кожи', colorRow('avatar.skin', SKINS, a.skin))}`;
+    } else if (cat === 'clothes') {
+      opts = `
+        ${edSection('Верхняя одежда', optChips('avatar.top', TOP_STYLES, a.top))}
+        ${edSection('Цвет верха', colorRow('avatar.topColor', TOP_COLORS, a.topColor))}
+        ${edSection('Нижняя одежда', optChips('avatar.bottom', BOTTOM_STYLES, a.bottom))}
+        ${edSection('Цвет низа', colorRow('avatar.bottomColor', BOTTOM_COLORS, a.bottomColor))}
+        ${edSection('Головной убор', optChips('avatar.hat', HAT_STYLES, a.hat))}
+        ${edSection('Цвет головного убора', colorRow('avatar.hatColor', HAT_COLORS, a.hatColor))}`;
+    } else {
+      opts = `
+        ${edSection('Очки', optChips('avatar.glasses', GLASSES_STYLES, a.glasses))}
+        ${edSection('Цвет очков', colorRow('avatar.glassesColor', GLASSES_COLORS, a.glassesColor))}
+        ${edSection('Серьги', optChips('avatar.earrings', EARRING_STYLES, a.earrings))}
+        ${edSection('На шее: цепочка / галстук / шарф', optChips('avatar.necklace', NECK_STYLES, a.necklace))}
+        ${edSection('Цвет аксессуара на шее', colorRow('avatar.necklaceColor', NECK_COLORS, a.necklaceColor))}`;
+    }
+  } else if (step === 3) {
+    const gc = d.govCustom || {};
+    const accentLabel = { democracy: 'Цвет ленты президента', socialism: 'Цвет знамени', monarchy: 'Цвет короны', dictatorship: 'Цвет фуражки и акцентов' }[d.gov];
+    if (cat === 'gov') {
+      opts = `
+        <div class="gov-grid">${GOV_IDS.map((g) => `<button type="button" class="gov-card ${d.gov === g ? 'on' : ''}" data-act="pick-gov" data-gov="${g}"><div style="font-size:15px;font-weight:900">${GOVS[g].icon} ${GOVS[g].label}</div><div class="hint">${esc(GOVS[g].blurb)}</div></button>`).join('')}</div>
+        <p class="hint mt">✨ ${esc(GOV_CUSTOM_NOTES[d.gov] || '')}</p>`;
+    } else if (cat === 'style') {
+      opts = `
+        <label class="f-label" for="f_title">Титул правителя</label>
+        <select id="f_title" data-changepath="govCustom.title">${(GOVS[d.gov].titleOptions || []).map((t) => `<option value="${esc(t)}" ${gc.title === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+        <label class="f-label" for="f_motto">Девиз страны (на стене кабинета)</label>
+        <input type="text" id="f_motto" data-draftpath="govCustom.motto" value="${esc(gc.motto || '')}" placeholder="Например: Вперёд, к хаосу!">
+        ${edSection(accentLabel || 'Акцентный цвет', colorRow(d.gov === 'monarchy' ? 'govCustom.crownColor' : 'govCustom.accentColor', [...FLAG_PALETTE, '#f6c343'], d.gov === 'monarchy' ? (gc.crownColor || '#f6c343') : (gc.accentColor || '#c0392b')))}
+        ${d.gov === 'monarchy' ? `
+          ${edSection('Форма короны', optChips('govCustom.crownForm', CROWN_FORMS, gc.crownForm))}
+          ${edSection('Камень в короне', optChips('govCustom.gem', CROWN_GEMS.map((g) => ({ id: g.id, label: g.label })), gc.gem))}` : ''}
+        ${d.gov === 'socialism' ? edSection('Монумент в кабинете', optChips('govCustom.monument', [{ id: 'statue', label: '🗽 Статуя' }, { id: 'factory', label: '🏭 Завод' }, { id: 'rocket', label: '🚀 Ракета' }, { id: 'columns', label: '🏛️ Колонны' }], gc.monument)) : ''}`;
+    } else {
+      opts = `
+        <label class="f-label" for="f_timeout">Если ход истёк без тебя, игра:</label>
+        <select id="f_timeout" data-changepath="govCustom.timeoutPolicy">${TIMEOUT_POLICIES.map((t) => `<option value="${t.id}" ${gc.timeoutPolicy === t.id ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:800"><input type="checkbox" data-checkpath="govCustom.allowWar" ${gc.allowWar ? 'checked' : ''} style="width:22px;height:22px"> Разрешаю автоматике начинать войны без меня (по умолчанию — нет)</label>
+        <p class="hint mt">Автоматика не начнёт войну без твоего разрешения — игра никогда не ввязывается в войну от твоего имени молча.</p>`;
+    }
+  } else {
+    const f = d.flag;
+    const layers = list(f.layers);
+    const li = Math.min(ui.flagLayerIdx, Math.max(0, layers.length - 1));
+    const L = layers[li];
+    const presetBtn = (id, label) => `<button type="button" class="chip opt-btn" data-act="flag-preset" data-preset="${id}">${label}</button>`;
+    if (cat === 'shapes') {
+      opts = `
+        <p class="hint">👇 Нажми фигуру — она появится на флаге в центре. Дальше — во вкладке 🎚️ Слой.</p>
+        <div class="flag-shape-grid">${FLAG_SHAPES.map((s) => `<button type="button" class="chip opt-btn flag-shape-btn" data-act="flag-add" data-shape="${s.id}"><span style="font-size:20px">${s.icon}</span> ${esc(s.label)}</button>`).join('')}</div>`;
+    } else if (cat === 'layer') {
+      opts = `
+        <h3 style="margin:12px 0 2px;font-size:16px">Слои флага</h3>
+        <div class="swatch-row">${layers.map((l, i) => `<button type="button" class="chip opt-btn ${i === li ? 'on' : ''}" data-act="flag-select" data-idx="${i}">${i + 1}. ${esc(FLAG_SHAPES.find((s) => s.id === l.shape)?.label || l.shape)} <span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${l.color};border:1px solid #26384a"></span></button>`).join('') || '<span class="hint">Слоёв нет — один холст. Добавь фигуру во вкладке ➕ Фигуры.</span>'}</div>
+        ${L ? `
+          ${edSection('Цвет выбранного слоя', colorRow('flaglayer.color', FLAG_PALETTE, L.color))}
+          ${edSection('Положение и размер слоя', `
+            <label class="f-label" style="margin-top:4px">↔ Горизонтально: <span id="flxVal">${L.x}</span></label><input type="range" min="-20" max="120" value="${L.x}" data-flagslider="x" style="width:100%;height:36px">
+            <label class="f-label">↕ Вертикально: <span id="flyVal">${L.y}</span></label><input type="range" min="-20" max="120" value="${L.y}" data-flagslider="y" style="width:100%;height:36px">
+            <label class="f-label">⤢ Размер: <span id="flsVal">${L.size}</span></label><input type="range" min="4" max="160" value="${L.size}" data-flagslider="size" style="width:100%;height:36px">
+            <label class="f-label">⟳ Угол: <span id="flrVal">${L.rot}°</span></label><input type="range" min="-180" max="180" value="${L.rot}" data-flagslider="rot" style="width:100%;height:36px">`)}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+            <button type="button" class="btn btn-small" data-act="flag-duplicate">⧉ Дублировать</button>
+            <button type="button" class="btn btn-small" data-act="flag-up">⬆ Выше</button>
+            <button type="button" class="btn btn-small" data-act="flag-down">⬇ Ниже</button>
+            <button type="button" class="btn btn-red btn-small" data-act="flag-delete">🗑 Удалить слой</button>
+          </div>` : ''}`;
+    } else {
+      opts = `
+        ${edSection('Цвет холста (фона)', colorRow('flag.bg', FLAG_PALETTE, f.bg))}
+        ${edSection('Готовые флаги — одним нажатием', `<div class="swatch-row">${presetBtn('h3', '↕ Триколор')}${presetBtn('v3', '↔ Триколор')}${presetBtn('cross', '✚ Крест')}${presetBtn('circle', '● Круг')}${presetBtn('nordic', 'Скандинавский крест')}${presetBtn('sunny', '☀️ Солнечный')}</div>`)}
+        <p class="hint mt">Так можно собрать и настоящие флаги: например, триколор, крест или круг с полумесяцем.</p>`;
+    }
+  }
+  const preview = step === 4
+    ? `<div id="flagPreview" class="ed-stage-flag">${flagSvg(d.flag, 'flag-big')}</div>`
+    : step === 3
+      ? `<div id="govPreview" class="ed-stage-av">${avatarSvg(d.avatar, crownFromDraft(d))}</div>`
+      : `<div id="avatarPreview" class="ed-stage-av">${avatarSvg(d.avatar, crownFromDraft(d))}</div>`;
+  const nm = [d.leaderFirst, d.leaderLast, d.leaderPatronymic].filter(Boolean).join(' ');
+  const stepTabs = [[1, '📝 Профиль'], [2, '🎭 Аватар'], [3, '🏛️ Строй'], [4, '🚩 Флаг']];
+  return `
+  <div class="editor">
+    <div class="ed-top">
+      <button type="button" class="ed-close" data-act="ed-close" aria-label="В лобби">✕</button>
+      ${preview}
+      <div class="ed-caption"><b>${esc(nm || 'Без имени')}</b> · ${esc(d.countryName || 'Без страны')} · ${esc(GOVS[d.gov]?.label || '')}</div>
+    </div>
+    <div class="ed-cats">${step === 1 ? '<span class="chip on">📝 Имя, страна и столица</span>' : (cats[step] || []).map(([id, label]) => `<button type="button" class="chip opt-btn ${cat === id ? 'on' : ''}" data-act="ed-cat" data-cat="${id}">${label}</button>`).join('')}</div>
+    <div class="ed-opts">${opts}</div>
+    <div class="ed-bottombar">
+      ${stepTabs.map(([n, label]) => `<button type="button" class="ed-stepbtn ${step === n ? 'on' : ''}" data-act="ed-step" data-step="${n}">${label}</button>`).join('')}
+      <button type="button" class="btn btn-green ed-savebtn" data-act="save-profile">💾 Готово</button>
+    </div>
+  </div>`;
+}
+
+// ---------- Лобби v2 ----------
+function v2PlayerMini(p) {
+  const prof = p.profile;
+  const av = prof ? avatarSvg(prof.avatar, prof.gov === 'monarchy' ? crownFromDraft({ gov: prof.gov, govCustom: prof.govCustom, avatar: prof.avatar }) : null) : '<div style="font-size:40px">👤</div>';
+  return `<div class="player-mini ${p.id === pid ? 'me' : ''}">
+    ${av}
+    <div class="pm-nick"><b>${esc(p.nick)}</b>${isHost(room, p.id) ? ' 👑' : ''}</div>
+    ${prof ? `<div class="pm-sub">${esc(prof.countryName || '…')}</div><div class="pm-sub">${esc(GOVS[prof.gov]?.icon || '')} ${esc(titleOfGov(prof.gov))}</div>` : '<div class="pm-sub">собирает…</div>'}
+    <div class="pm-badges"><span>${p.profileComplete ? '✅ Готов' : '✏️ Нет'}</span>${p.tutorialDone ? '<span>🎓 Урок</span>' : ''}</div>
+  </div>`;
+}
+
+function renderLobby(me) {
+  const host = isHost(room, pid);
+  const st = settingsOf(room);
+  const players = playersList(room);
+  const joinUrl = `${location.origin}${location.pathname}#/room/${room.code}`;
+  const suggested = suggestedCountries(room);
+  if (!ui.draft && me) ui.draft = draftFromPlayer(me);
+  if (me && !me.profileComplete && !ui.editorClosedOnce) ui.showEditor = true;
+  const editorActive = !!ui.showEditor;
+  if (editorActive && ui.draft) {
+    appEl.innerHTML = editorHtml(ui.draft);
+    return;
+  }
+  // Обучение показываем один раз при первом входе в лобби (не во время редактирования).
+  let tutSeen = true;
+  try { tutSeen = !!localStorage.getItem('wg_tut_seen'); } catch { /* ignore */ }
+  if (!tutSeen && !ui.tutOpen) { ui.tutOpen = true; ui.tutStep = 0; }
+  const allReady = players.length > 0 && players.every((p) => p.profileComplete);
+  const notReady = players.filter((p) => !p.profileComplete).map((p) => p.nick);
+  const hint = host
+    ? (allReady ? '🎉 Все собрали правителей — можно стартовать!' : `⏳ Ждём: ${notReady.join(', ')} — пусть нажмут «Правитель»`)
+    : (me?.profileComplete ? '✅ Ты готов! Ждём остальных и хоста.' : '👇 Собери правителя кнопкой «Правитель»');
+  appEl.innerHTML = `
+  <div class="lobby2">
+    <div class="lobby-top">
+      <div>
+        <div class="room-code-big">🌍 ${esc(room.code)}</div>
+        <div class="hint">Друзья зайдут по ссылке или коду</div>
+      </div>
+      <div class="lobby-qr">${qrSvg(joinUrl)}</div>
+    </div>
+    <div class="lobby-links">
+      <button type="button" class="btn btn-small btn-gold" data-act="copy-link">🔗 Копировать ссылку</button>
+      <button type="button" class="btn btn-small" data-act="go-home">🏠 Главная</button>
+    </div>
+    <div class="players-row">${players.map(v2PlayerMini).join('')}</div>
+    ${host ? `
+    <div class="card lobby-settings">
+      <h3>👑 Условия игры</h3>
+      <div class="settings-grid">
+        <div><label class="f-label" for="setTurns">Ходов</label><select id="setTurns" data-setting="totalTurns">${CONFIG.turnsOptions.map((n) => `<option value="${n}" ${st.totalTurns === n ? 'selected' : ''}>${n} ходов</option>`).join('')}</select></div>
+        <div><label class="f-label" for="setSec">Время на ход</label><select id="setSec" data-setting="turnSeconds">${CONFIG.turnSecondsOptions.map((n) => `<option value="${n}" ${st.turnSeconds === n ? 'selected' : ''}>${n === 0 ? 'Без таймера' : n + ' сек'}</option>`).join('')}</select></div>
+        <div><label class="f-label" for="setCountries">Всего стран</label><select id="setCountries" data-setting="totalCountries">${CONFIG.countriesOptions.map((n) => `<option value="${n}" ${st.totalCountries === n ? 'selected' : ''}>${n} стран${n === suggested ? ' ★' : ''}</option>`).join('')}</select><div class="hint">★ — игра рекомендует (${suggested} при ${players.length} игроках). Карта случайная: размер страны не выбрать, но строй слегка влияет на место.</div></div>
+      </div>
+    </div>` : `<div class="card center"><h3>⏳ Ждём хоста…</h3><p class="hint">Хост выберет условия и нажмёт «Старт».</p></div>`}
+    <div class="lobby-hintbar">${esc(hint)}</div>
+    <div class="lobbybar">
+      <button type="button" class="btn" data-act="tut-open">🎓 Урок</button>
+      <button type="button" class="btn btn-blue" data-act="open-editor">✏️ Правитель</button>
+      ${host ? `<button type="button" class="btn btn-green lobby-start" data-act="start-game" ${allReady ? '' : 'disabled'}>🚀 Старт</button>` : '<button type="button" class="btn" disabled>⏳ Ждём хоста</button>'}
+    </div>
+    ${ui.tutOpen ? tutorialHtml() : ''}
+  </div>`;
+}
+
+// ---------- Обучение и подсказки (оверлеи) ----------
+function tutorialHtml() {
+  const steps = TUTORIAL_STEPS;
+  const i = Math.min(Math.max(0, ui.tutStep || 0), steps.length - 1);
+  const s = steps[i];
+  return `<div class="overlay"><div class="sheet tut-sheet">
+    <div class="tut-icon">${s.icon}</div>
+    <h2 class="center">${esc(s.title)}</h2>
+    <p class="tut-text">${esc(s.text)}</p>
+    <div class="tut-dots">${steps.map((_, j) => `<span class="dot ${j === i ? 'on' : ''}"></span>`).join('')}</div>
+    <div class="tut-btns">
+      <button type="button" class="btn" data-act="tut-close">Пропустить</button>
+      ${i > 0 ? '<button type="button" class="btn" data-act="tut-prev">← Назад</button>' : ''}
+      <button type="button" class="btn btn-green" data-act="tut-next">${i === steps.length - 1 ? '🎉 Понятно!' : 'Дальше →'}</button>
+    </div>
+  </div></div>`;
+}
+
+function v2HelpHtml() {
+  const t = HELP_TOPICS[ui.helpTopic];
+  if (!t) return '';
+  return `<div class="overlay"><div class="sheet center">
+    <div class="tut-icon" style="font-size:52px">${t.icon}</div>
+    <h2>${esc(t.title)}</h2>
+    <p class="tut-text">${esc(t.text)}</p>
+    <button type="button" class="btn btn-green btn-block" data-act="help-close">Понятно 👍</button>
+  </div></div>`;
+}
+
+function v2CloseTutorial() {
+  ui.tutOpen = false;
+  ui.tutStep = 0;
+  try { localStorage.setItem('wg_tut_seen', '1'); } catch { /* ignore */ }
+  dispatch({ type: 'tutorialDone', pid });
+}
+
+// ---------- Игра v2: экраны + нижняя панель ----------
+function v2EffectCount(c, kind) { return list(c.effects).filter((e) => e.kind === kind).length; }
+function v2IncomeOf(c, polys, total) {
+  const pct = ((polys?.[c.id]?.area || 0) / total) * 100;
+  let inc = Math.round(pct * CONFIG.income.basePerAreaPercent * (0.75 + 0.15 * (c.res.econLv || 1)));
+  inc += v2EffectCount(c, 'trade') * CONFIG.income.tradePerTurn;
+  inc += v2EffectCount(c, 'sanctions') * CONFIG.income.sanctionsPerTurn;
+  inc += (CONFIG.govBonus[c.gov]?.perTurn?.gold) || 0;
+  return inc;
+}
+function v2Blockers(mine) {
+  if (!mine || !mine.alive || mine.automated) return 0;
+  let n = list(mine.pendingEvents).length;
+  n += list(room.proposals).filter((p) => p.toCid === mine.id && p.status === 'pending').length;
+  for (const we of [room.worldEvent, room.worldEvent2]) if (we && we.kind === 'vote' && we.votes?.[mine.id] === undefined) n++;
+  return n;
+}
+
+function v2OfficePanel(mine, polys, total) {
+  const me = myPlayer();
+  let h = '';
+  h += worldEventCardHtml(room.worldEvent, false);
+  if (room.worldEvent2) h += worldEventCardHtml(room.worldEvent2, true);
+  if (!mine) {
+    return h + `<div class="card center"><h2>👀 Ты зритель</h2><p class="hint">Твоей страны пока нет, но ты можешь советовать правителям в событиях и голосовать в мировых — от твоих голосов реально зависит исход!</p></div>` + personalEventsHtml(null);
+  }
+  const decor = OFFICE_DECOR[mine.gov] || OFFICE_DECOR.democracy;
+  const monumentIcon = { statue: '🗽', factory: '🏭', rocket: '🚀', columns: '🏛️' }[mine.govCustom?.monument] || '';
+  const queued = list(room.queue).filter((q) => q.actor === mine.id);
+  const pct = total ? (((polys?.[mine.id]?.area || 0) / total) * 100).toFixed(1) : '0';
+  const income = v2IncomeOf(mine, polys, total);
+  const apDots = Array.from({ length: CONFIG.actionPointsCap }, (_, i) => `<span class="ap2-dot ${i < (mine.ap || 0) ? 'on' : ''}"></span>`).join('');
+  h += `
+  <div class="office2" style="background:${decor.wall}">
+    <div class="office2-top">
+      <div class="office2-av">${avatarForCountry(mine)}</div>
+      <div class="office2-name">
+        <div class="office2-leader">${esc(mine.leaderName)}</div>
+        <div>${esc(mine.countryName)} · ${esc(titleOfGov(mine.gov))}${mine.realName ? ` <span class="realname">${esc(mine.realName)}</span>` : ''}</div>
+        <div class="hint">🏛️ столица ${esc(mine.capitalName || '')} · 🗺️ ${pct}% мира · ${decor.items.join(' ')} ${monumentIcon}</div>
+        <div class="office2-motto">«${esc(mine.govCustom?.motto || `${mine.countryName} — вперёд!`)}»</div>
+      </div>
+      <div class="office2-flag">${flagSvg(mine.flag)}</div>
+    </div>
+  </div>
+  <div class="res-row">
+    <button type="button" class="res-chip" data-act="help" data-topic="gold"><span class="res-ic">💰</span><b>${mine.res.gold}</b><small>казна · +${income}/ход</small></button>
+    <button type="button" class="res-chip" data-act="help" data-topic="army"><span class="res-ic">🪖</span><b>${mine.res.army}</b><small>армия</small></button>
+    <button type="button" class="res-chip" data-act="help" data-topic="happy"><span class="res-ic">😊</span><b>${Math.round(mine.res.happy)}</b><small>счастье</small></button>
+    <button type="button" class="res-chip" data-act="help" data-topic="influence"><span class="res-ic">⭐</span><b>${mine.res.influence}</b><small>влияние</small></button>
+  </div>
+  <div class="ap-row2">
+    <button type="button" class="ap-chip" data-act="help" data-topic="ap">⚡ Действия: ${apDots} <b>${mine.ap || 0}</b></button>
+    ${queued.length ? `<span class="queue-chips">${queued.map((q) => `<span class="queue-chip">${ACTIONS[q.action]?.icon || ''} ${esc(ACTIONS[q.action]?.short || q.action)}${q.target ? ' → ' + esc(room.countries[q.target]?.countryName || '') : ''}</span>`).join('')}</span>` : ''}
+  </div>
+  <div class="advisor"><div class="adv-face">🤖</div><div><b>Советник:</b> ${esc(advisorTip(mine, countriesList(room)))}</div></div>
+  ${!mine.alive ? '<div class="event-banner center">💀 Ваша страна пала. Можно смотреть, советовать в событиях и болтать в чате.</div>' : ''}
+  ${mine.automated && mine.alive ? '<div class="event-banner center">🤖 Страна под автоматикой: вы пропустили больше половины ходов. Смотрите и советуйте в событиях!</div>' : ''}`;
+  h += personalEventsHtml(mine);
+  h += proposalsHtml(mine);
+  if (mine.alive && !mine.automated) {
+    h += `
+    <div class="office-finish-row">
+      <button type="button" class="btn btn-gold" data-act="finish-planning" ${me?.donePlanning ? 'disabled' : ''}>${me?.donePlanning ? '✅ Ты всё сделал, ждём остальных' : '✅ Я всё сделал — дальше без меня'}</button>
+      ${isHost(room, pid) && settingsOf(room).turnSeconds === 0 ? '<button type="button" class="btn btn-blue" data-act="host-end-planning">👑 Завершить ход для всех</button>' : ''}
+    </div>
+    <div class="card timeout-card">
+      <h3>🤖 Если ход истёк без тебя</h3>
+      <select id="timeoutSel" data-timeout="policy">${TIMEOUT_POLICIES.map((t) => `<option value="${t.id}" ${mine.timeoutPolicy === t.id ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:800"><input type="checkbox" data-timeout="allowWar" ${mine.allowWar ? 'checked' : ''} style="width:22px;height:22px"> Автоматике можно войны без меня</label>
+    </div>`;
+  }
+  const lastNews = list(room.news).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+  if (lastNews) h += `<button type="button" class="ticker" data-act="tab" data-tab="news">📰 ${esc(String(lastNews.text).slice(0, 100))} …</button>`;
+  h += `<button type="button" class="btn btn-small ticker-exit" data-act="go-home">🚪 Выйти в меню</button>`;
+  return h;
+}
+
+function v2ActionsPanel(mine) {
+  if (!mine) return `<div class="card center"><h2>👀 Ты зритель</h2><p class="hint">Своих действий нет — загляни в 🏛️ Кабинет и посоветуй правителям в событиях!</p></div>`;
+  if (!mine.alive) return `<div class="card center"><h2>💀 Страна пала</h2><p class="hint">Действий больше нет, но кабинет всё ещё открыт для советов зрителям.</p></div>`;
+  if (mine.automated) return `<div class="card center"><h2>🤖 Автоматика играет за тебя</h2><p class="hint">Ты пропустил больше половины ходов. Следи за миром на карте 🗺️ и в новостях 📰!</p></div>`;
+  const me = myPlayer();
+  if (ui.pickAction) {
+    const def = ACTIONS[ui.pickAction];
+    const polys = computePolygons(room);
+    const total = totalLandArea(room);
+    const rows = countriesList(room).filter((c) => c.alive && c.id !== mine.id)
+      .sort((a, b) => (polys[b.id]?.area || 0) - (polys[a.id]?.area || 0));
+    return `
+    <div class="targets-head">
+      <button type="button" class="btn btn-small" data-act="pick-back">← Назад</button>
+      <h3>${def?.icon || ''} ${esc(def?.label || '')} — на кого?</h3>
+    </div>
+    <div class="targets-list">
+      ${rows.map((c) => {
+        const pct = total ? (((polys[c.id]?.area || 0) / total) * 100).toFixed(1) : '0';
+        return `<button type="button" class="target-row2" data-act="target2" data-action="${ui.pickAction}" data-target="${c.id}">
+          ${flagSvg(c.flag, 'flag-small')}
+          <span class="tg-main"><b>${esc(c.countryName)}</b> · ${esc(c.leaderName)}${ownerBadge(c)}</span>
+          <span class="tg-sub">${pct}% мира</span>
+          ${relBarHtml(mine, c.id)}
+        </button>`;
+      }).join('') || '<p class="hint center">Некого выбрать.</p>'}
+    </div>`;
+  }
+  const cat = ui.actCat || 'all';
+  const cats = [['all', '🌍 Все'], ...ACTION_CATEGORIES.map((c) => [c.id, `${c.icon} ${c.label}`])];
+  const cards = Object.entries(ACTIONS).filter(([, a]) => cat === 'all' || a.cat === cat);
+  return `
+  <div class="act2-head">
+    <div class="cat-chips">${cats.map(([id, label]) => `<button type="button" class="chip opt-btn ${cat === id ? 'on' : ''}" data-act="act-cat" data-cat="${id}">${esc(label)}</button>`).join('')}</div>
+    <div class="hint">⚡ — крупное действие (есть ${mine.ap || 0} из ${CONFIG.actionPointsCap}) · 📨 — предложение (бесплатно, решает цель)</div>
+  </div>
+  <div class="act-grid2">
+    ${cards.map(([id, a]) => {
+      const cost = CONFIG.actionCosts[id] || 0;
+      return `<button type="button" class="act-card ${a.consent ? 'consent' : ''}" data-act="pick2" data-action="${id}">
+        <span class="act-ic">${a.icon}</span>
+        <span class="act-lb">${esc(a.label)}</span>
+        <span class="act-badges">${a.ap ? '<span class="bdg bdg-ap">⚡1</span>' : '<span class="bdg bdg-free">📨 0</span>'}${cost ? `<span class="bdg">💰${cost}</span>` : ''}</span>
+        <span class="act-ds">${esc(a.desc)}</span>
+      </button>`;
+    }).join('')}
+  </div>
+  <div class="office-finish-row">
+    <button type="button" class="btn btn-gold" data-act="finish-planning" ${me?.donePlanning ? 'disabled' : ''}>${me?.donePlanning ? '✅ Всё сделано, ждём остальных' : '✅ Я всё сделал — дальше без меня'}</button>
+  </div>`;
+}
+
+function v2MapPanel(mine, polys, total) {
+  return `<div class="map-wrap">${mapSvg(polys, total)}</div>
+  <p class="hint center mt">Нажми на страну — карточка правителя и быстрые действия.</p>
+  <div class="country-list">${countriesList(room).slice().sort((a, b) => ((polys[b.id]?.area || 0) - (polys[a.id]?.area || 0))).map((c) => countryCardHtml(c, polys, total, mine)).join('')}</div>`;
+}
+
+function v2ResultsHtml() {
+  const me = myPlayer();
+  const mine = myCountry();
+  const st = settingsOf(room);
+  const standings = countriesList(room).slice()
+    .sort((a, b) => scoreOf(room, b).total - scoreOf(room, a).total)
+    .slice(0, 5);
+  const medal = ['🥇', '🥈', '🥉'];
+  const canReady = me && me.countryId && room.countries[me.countryId]?.alive && !room.countries[me.countryId]?.automated;
+  return `<div class="paper">
+    <div class="paper-head"><span>📰 «Мировой беспредел»</span><span>Ход ${room.resolvedTurn}/${st.totalTurns}</span></div>
+    <h2 class="paper-title">📜 Итоги дня ${room.resolvedTurn}</h2>
+    <div class="paper-list">${newsHtml(room.resolvedTurn)}</div>
+    <div class="paper-stand">
+      <div class="stand-title">🏆 Таблица лидеров</div>
+      ${standings.map((c, i) => `<div class="stand-row ${mine && c.id === mine.id ? 'me' : ''}"><span>${medal[i] || `${i + 1}.`}</span>${flagSvg(c.flag, 'flag-small')}<b>${esc(c.countryName)}</b><span class="stand-score">${scoreOf(room, c).total}</span></div>`).join('')}
+    </div>
+    ${mine ? `<p class="center paper-res">💰 ${mine.res.gold} · ⭐ ${mine.res.influence} · 🪖 ${mine.res.army} · 😊 ${Math.round(mine.res.happy)}</p>` : ''}
+    ${canReady
+      ? `<button type="button" class="btn btn-green btn-xl btn-block paper-btn" data-act="ready-next" ${me.readyNext ? 'disabled' : ''}>${me.readyNext ? '✅ Готов! Ждём остальных…' : '👍 Понятно — следующий ход'}</button>`
+      : '<p class="hint center paper-wait">⏳ Ждём игроков… (автопереход — через пару минут)</p>'}
+    <p class="hint center paper-note">Новости не пропадут: после старта хода они лежат во вкладке 📰 Новости.</p>
+    <div class="paper-timer"><span id="timerText">--:--</span><div class="timer-bar-wrap"><div class="timer-bar" id="timerBar" style="width:100%"></div></div></div>
+  </div>
+  ${ui.tutOpen ? tutorialHtml() : ''}`;
+}
+
+function gameHtml() {
+  if (room.phase === 'results') return v2ResultsHtml();
+  let tutSeen = true;
+  try { tutSeen = !!localStorage.getItem('wg_tut_seen'); } catch { /* ignore */ }
+  if (!tutSeen && !ui.tutOpen && room.turn === 1 && !room.resolvedTurn) { ui.tutOpen = true; ui.tutStep = 0; }
+  const mine = myCountry();
+  const st = settingsOf(room);
+  const polys = computePolygons(room);
+  const total = totalLandArea(room);
+  const tabs = [['office', '🏛️', 'Кабинет'], ['actions', '⚡', 'Действия'], ['map', '🗺️', 'Мир'], ['chat', '💬', 'Чат'], ['news', '📰', 'Новости']];
+  const idx = Math.max(0, tabs.findIndex((t) => t[0] === ui.tab));
+  const unread = list(room.chat).filter((m) => m.at > ui.lastReadChatAt && m.fromPid !== pid).length;
+  const blockers = v2Blockers(mine);
+  const bbBadge = (id) => {
+    if (id === 'office' && blockers) return `<span class="bb-badge">${blockers}</span>`;
+    if (id === 'chat' && unread && ui.tab !== 'chat') return `<span class="bb-badge">${unread}</span>`;
+    return '';
+  };
+  return `
+  <div class="game">
+    <div class="slimhud">
+      <span class="sh-chip">🎲 Ход <b>${room.turn}</b>/${st.totalTurns}</span>
+      <span class="sh-chip">⏱ <span id="timerText">--:--</span></span>
+      <div class="timer-bar-wrap sh-bar"><div class="timer-bar" id="timerBar" style="width:100%"></div></div>
+      <button type="button" class="sh-tut" data-act="tut-open" aria-label="Обучение">🎓</button>
+    </div>
+    <div class="trackwrap">
+      <div class="track" style="transform:translateX(-${idx * 100}%)">
+        <section class="panel">${v2OfficePanel(mine, polys, total)}</section>
+        <section class="panel">${v2ActionsPanel(mine)}</section>
+        <section class="panel">${v2MapPanel(mine, polys, total)}</section>
+        <section class="panel panel-chat">${chatHtml(mine)}</section>
+        <section class="panel"><div class="card"><h2>📰 Новости мира</h2><div class="mt">${newsHtml(null)}</div></div></section>
+      </div>
+    </div>
+    <nav class="bottombar">
+      ${tabs.map(([id, icon, label]) => `<button type="button" class="bb-btn ${ui.tab === id ? 'on' : ''}" data-act="tab" data-tab="${id}"><span class="bb-ic">${icon}</span><span class="bb-lb">${label}</span>${bbBadge(id)}</button>`).join('')}
+    </nav>
+    ${ui.helpTopic ? v2HelpHtml() : ''}
+    ${ui.tutOpen ? tutorialHtml() : ''}
+  </div>`;
+}
+
+// ---------- Новые кнопки v2 ----------
+document.addEventListener('click', async (ev) => {
+  const el = ev.target.closest?.('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'ed-cat') {
+    ui.edCat = ui.edCat || {};
+    ui.edCat[ui.draftStep || 1] = el.dataset.cat;
+    render();
+  } else if (act === 'ed-close') {
+    ui.showEditor = false;
+    ui.editorClosedOnce = true;
+    render();
+  } else if (act === 'act-cat') {
+    ui.actCat = el.dataset.cat;
+    ui.pickAction = null;
+    render();
+  } else if (act === 'pick2') {
+    const def = ACTIONS[el.dataset.action];
+    if (!def) return;
+    if (def.needTarget) {
+      ui.pickAction = el.dataset.action;
+      render();
+    } else {
+      await doAction(el.dataset.action, null);
+      ui.tab = 'office';
+      render();
+    }
+  } else if (act === 'pick-back') {
+    ui.pickAction = null;
+    render();
+  } else if (act === 'target2') {
+    const a = el.dataset.action;
+    const t = el.dataset.target;
+    ui.pickAction = null;
+    await doAction(a, t);
+    ui.tab = 'office';
+    render();
+  } else if (act === 'help') {
+    ui.helpTopic = el.dataset.topic;
+    render();
+  } else if (act === 'help-close') {
+    ui.helpTopic = null;
+    render();
+  } else if (act === 'tut-open') {
+    ui.tutOpen = true;
+    ui.tutStep = 0;
+    render();
+  } else if (act === 'tut-next') {
+    if ((ui.tutStep || 0) >= TUTORIAL_STEPS.length - 1) v2CloseTutorial();
+    else ui.tutStep = (ui.tutStep || 0) + 1;
+    render();
+  } else if (act === 'tut-prev') {
+    ui.tutStep = Math.max(0, (ui.tutStep || 0) - 1);
+    render();
+  } else if (act === 'tut-close') {
+    v2CloseTutorial();
+    render();
+  }
+});
+
+// ---------- Автозасейв черновика редактора ----------
+document.addEventListener('input', (ev) => {
+  if (!ui.showEditor || !ui.draft) return;
+  if (ev.target.closest?.('[data-draftpath],[data-colorpath],[data-range],[data-flagslider]')) scheduleDraftSave();
+});
+document.addEventListener('change', (ev) => {
+  if (!ui.showEditor || !ui.draft) return;
+  if (ev.target.closest?.('[data-changepath],[data-checkpath]')) scheduleDraftSave();
+});
+document.addEventListener('click', (ev) => {
+  if (!ui.showEditor || !ui.draft) return;
+  if (ev.target.closest?.('[data-setpath],[data-togglepath],[data-act="flag-add"],[data-act="flag-duplicate"],[data-act="flag-delete"],[data-act="flag-up"],[data-act="flag-down"],[data-act="flag-preset"],[data-act="pick-gov"],[data-act="gen-country"],[data-act="gen-capital"]')) scheduleDraftSave();
+});
+
+// ---------- Свайп между экранами ----------
+let v2Touch = null;
+document.addEventListener('touchstart', (ev) => {
+  v2Touch = null;
+  if (ui.modal || ui.tutOpen || ui.helpTopic || ui.showEditor) return;
+  if (!document.querySelector('.track')) return;
+  if (ev.target.closest?.('input,textarea,select')) return;
+  const t0 = ev.touches?.[0];
+  if (t0) v2Touch = { x: t0.clientX, y: t0.clientY };
+}, { passive: true });
+document.addEventListener('touchend', (ev) => {
+  if (!v2Touch) return;
+  const t = ev.changedTouches?.[0];
+  const start = v2Touch;
+  v2Touch = null;
+  if (!t || !start) return;
+  const dx = t.clientX - start.x;
+  const dy = t.clientY - start.y;
+  if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
+  const order = ['office', 'actions', 'map', 'chat', 'news'];
+  const i = Math.max(0, order.indexOf(ui.tab));
+  const j = dx < 0 ? Math.min(order.length - 1, i + 1) : Math.max(0, i - 1);
+  if (j !== i) {
+    ui.tab = order[j];
+    if (ui.tab === 'chat' && room) ui.lastReadChatAt = list(room.chat).reduce((a, m) => Math.max(a, m.at || 0), 0);
+    render();
+  }
+}, { passive: true });
