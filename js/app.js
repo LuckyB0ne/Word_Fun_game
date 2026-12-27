@@ -574,6 +574,8 @@ function renderModal() {
 function render() {
   if (!store) { appEl.innerHTML = '<div class="loading"><span class="spinner">🌍</span><div>Загружаем мир…</div></div>'; return; }
   const cap = captureFocus();
+  const scrollSave = [];
+  document.querySelectorAll('[data-scrollsave]').forEach((el) => scrollSave.push([el.dataset.scrollsave, el.scrollTop, el.scrollLeft, ui.draftStep || 1]));
   const scrollY = window.scrollY;
   const hash = location.hash;
   if (hash.startsWith('#/room/')) {
@@ -605,6 +607,12 @@ function render() {
     }
   } else {
     renderLanding();
+  }
+  // восстановление прокрутки внутренних панелей (редактор, экраны игры, газета)
+  for (const [key, top, left, stepAt] of scrollSave) {
+    if (key === 'ed-opts' && stepAt !== (ui.draftStep || 1)) continue;
+    const el = document.querySelector(`[data-scrollsave="${key}"]`);
+    if (el) { el.scrollTop = top; el.scrollLeft = left; }
   }
   // восстановление фокуса и прокрутки — только если элемент на месте
   if (cap) restoreFocus(cap);
@@ -1210,8 +1218,8 @@ function editorHtml(d) {
       ${preview}
       <div class="ed-caption"><b>${esc(nm || 'Без имени')}</b> · ${esc(d.countryName || 'Без страны')} · ${esc(GOVS[d.gov]?.label || '')}</div>
     </div>
-    <div class="ed-cats">${step === 1 ? '<span class="chip on">📝 Имя, страна и столица</span>' : (cats[step] || []).map(([id, label]) => `<button type="button" class="chip opt-btn ${cat === id ? 'on' : ''}" data-act="ed-cat" data-cat="${id}">${label}</button>`).join('')}</div>
-    <div class="ed-opts">${opts}</div>
+    <div class="ed-cats" data-scrollsave="ed-cats">${step === 1 ? '<span class="chip on">📝 Имя, страна и столица</span>' : (cats[step] || []).map(([id, label]) => `<button type="button" class="chip opt-btn ${cat === id ? 'on' : ''}" data-act="ed-cat" data-cat="${id}">${label}</button>`).join('')}</div>
+    <div class="ed-opts" data-scrollsave="ed-opts">${opts}</div>
     <div class="ed-bottombar">
       ${stepTabs.map(([n, label]) => `<button type="button" class="ed-stepbtn ${step === n ? 'on' : ''}" data-act="ed-step" data-step="${n}">${label}</button>`).join('')}
       <button type="button" class="btn btn-green ed-savebtn" data-act="save-profile">💾 Готово</button>
@@ -1470,7 +1478,7 @@ function v2ResultsHtml() {
   return `<div class="paper">
     <div class="paper-head"><span>📰 «Мировой беспредел»</span><span>Ход ${room.resolvedTurn}/${st.totalTurns}</span></div>
     <h2 class="paper-title">📜 Итоги дня ${room.resolvedTurn}</h2>
-    <div class="paper-list">${newsHtml(room.resolvedTurn)}</div>
+    <div class="paper-list" data-scrollsave="paper-list">${newsHtml(room.resolvedTurn)}</div>
     <div class="paper-stand">
       <div class="stand-title">🏆 Таблица лидеров</div>
       ${standings.map((c, i) => `<div class="stand-row ${mine && c.id === mine.id ? 'me' : ''}"><span>${medal[i] || `${i + 1}.`}</span>${flagSvg(c.flag, 'flag-small')}<b>${esc(c.countryName)}</b><span class="stand-score">${scoreOf(room, c).total}</span></div>`).join('')}
@@ -1513,11 +1521,11 @@ function gameHtml() {
     </div>
     <div class="trackwrap">
       <div class="track" style="transform:translateX(-${idx * 100}%)">
-        <section class="panel">${v2OfficePanel(mine, polys, total)}</section>
-        <section class="panel">${v2ActionsPanel(mine)}</section>
-        <section class="panel">${v2MapPanel(mine, polys, total)}</section>
-        <section class="panel panel-chat">${chatHtml(mine)}</section>
-        <section class="panel"><div class="card"><h2>📰 Новости мира</h2><div class="mt">${newsHtml(null)}</div></div></section>
+        <section class="panel" data-scrollsave="panel-office">${v2OfficePanel(mine, polys, total)}</section>
+        <section class="panel" data-scrollsave="panel-actions">${v2ActionsPanel(mine)}</section>
+        <section class="panel" data-scrollsave="panel-map">${v2MapPanel(mine, polys, total)}</section>
+        <section class="panel panel-chat" data-scrollsave="panel-chat">${chatHtml(mine)}</section>
+        <section class="panel" data-scrollsave="panel-news"><div class="card"><h2>📰 Новости мира</h2><div class="mt">${newsHtml(null)}</div></div></section>
       </div>
     </div>
     <nav class="bottombar">
