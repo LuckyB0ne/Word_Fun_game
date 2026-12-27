@@ -123,7 +123,8 @@ async function dispatch(action) {
     return await store.transact(code, (cur) => (cur ? reduce(cur, action, store.now()) : undefined));
   } catch (err) {
     console.error('Ошибка действия', action.type, err);
-    toast(`Что-то пошло не так: ${String(err?.message || err).slice(0, 110)}`);
+    const loc = (String(err?.stack || '').match(/[\w-]+\.js:\d+:\d+/) || [''])[0];
+    toast(`Что-то пошло не так: ${String(err?.message || err).slice(0, 90)}${loc ? ' · ' + loc : ''}`);
     return { committed: false };
   }
 }

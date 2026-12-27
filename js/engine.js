@@ -312,10 +312,12 @@ function clampRes(c) {
 function addRel(s, aId, bId, delta) {
   const a = s.countries[aId], b = s.countries[bId];
   if (!a || !b) return;
+  a.relations ||= {}; b.relations ||= {};
   a.relations[bId] = clamp((a.relations[bId] ?? 0) + delta, -100, 100);
   b.relations[aId] = clamp((b.relations[aId] ?? 0) + delta, -100, 100);
 }
 function pushNews(s, kind, text, cid) {
+  s.news ||= {};
   const id = uid();
   s.news[id] = { id, turn: Math.max(1, s.turn || s.resolvedTurn || 1), at: Date.now(), kind, text, cid: cid || null };
   const keys = Object.keys(s.news);
@@ -323,6 +325,7 @@ function pushNews(s, kind, text, cid) {
 }
 function pushPrivate(s, pid, text) {
   if (!pid) return;
+  s.privateNews ||= {};
   if (!s.privateNews[pid]) s.privateNews[pid] = {};
   const id = uid();
   s.privateNews[pid][id] = { id, turn: s.turn, text };
@@ -330,11 +333,13 @@ function pushPrivate(s, pid, text) {
   if (keys.length > 25) keys.slice(0, keys.length - 25).forEach((k) => delete s.privateNews[pid][k]);
 }
 function addEffect(c, kind, withId, turns) {
+  c.effects ||= {};
   const id = uid();
   c.effects[id] = { id, kind, with: withId || null, turnsLeft: turns };
 }
 function effectCount(c, kind) { return list(c.effects).filter((e) => e.kind === kind).length; }
 function pushChat(s, msg) {
+  s.chat ||= {};
   const id = uid();
   s.chat[id] = { id, at: Date.now(), ...msg };
   const keys = Object.keys(s.chat);
@@ -359,6 +364,7 @@ function eligibleEvents(c) {
 function addPersonalEvent(s, c, rng) {
   const pool = eligibleEvents(c);
   if (!pool.length) return;
+  c.pendingEvents ||= {};
   const evt = pick(rng, pool);
   const id = uid();
   c.pendingEvents[id] = { uid: id, eventId: evt.id };
@@ -446,6 +452,7 @@ function applyPersonalEvent(s, c, eventId, opt, rng, log) {
 }
 function resolveWorldEvent(s, we, rng, log) {
   if (!we) return;
+  we.votes ||= {}; we.spectatorVotes ||= {};
   const alive = countriesList(s).filter((c) => c.alive);
   if (we.kind === 'olympics') {
     const host = s.countries[we.hostCid];
@@ -556,7 +563,7 @@ function botDecide(s, c, rng, allowWar) {
     if (hated) w('sanctions', 1.2);
     if (P.sneak > 0.55 && !c.hasClones && c.res.gold > 90) w('clones', 0.9);
     if (P.sneak > 0.45) w('spy', 1.1);
-    const coupTarget = alive.find((x) => (c.spies[x.id] || 0) >= 2 && P.sneak > 0.6);
+    const coupTarget = alive.find((x) => (c.spies?.[x.id] || 0) >= 2 && P.sneak > 0.6);
     if (coupTarget) w('coup', 0.8);
     if (alive.some((x) => x.hasClones || x.hasBunker)) w('investigate', 1.2);
     w('decree', 0.7); w('propaganda', 0.8); w('compliment', 0.7);
@@ -671,7 +678,7 @@ function applyAction(s, entry, rng, log) {
         addRel(s, c.id, t.id, -20);
         log.push({ kind: 'scandal', cid: t.id, text: `🕵️ Шпиона ${c.countryName} поймали в ${t.countryName}! Скандал века, дипломаты в шоке.` });
       } else {
-        c.spies[t.id] = (c.spies[t.id] || 0) + 1;
+        (c.spies ||= {})[t.id] = (c.spies[t.id] || 0) + 1;
         pushPrivate(s, c.pid, `🕵️ Шпион в ${t.countryName} добыл досье: армия ≈ ${Math.round(t.res.army)}, казна ≈ ${t.res.gold}, счастье ≈ ${Math.round(t.res.happy)}, территория ≈ ${areaPercentOf(s, t.id).toFixed(1)}% мира.`);
         if (c.owner === 'bot') log.push({ kind: 'secret-ok', cid: c.id, text: `🕵️ В ${t.countryName} что-то готовят. Очень тихо.` });
       }
@@ -705,7 +712,7 @@ function applyAction(s, entry, rng, log) {
       if (!c.hasBunker) c.hasBunker = true;
       break;
     case 'coup': {
-      const spies = c.spies[t.id] || 0;
+      const spies = c.spies?.[t.id] || 0;
       let chance = CONFIG.secrets.coupBaseChance + spies * 0.08 + (t.res.happy < 45 ? 0.12 : 0) + ((t.scandal || 0) > 0 ? 0.12 : 0) - (t.hasBunker ? 0.1 : 0);
       chance = clamp(chance, 0.05, 0.65);
       if (rng() < chance) {
@@ -1067,11 +1074,17 @@ function normalizeState(s) {
   for (const we of [s.worldEvent, s.worldEvent2]) {
     if (we) { we.votes ||= {}; we.spectatorVotes ||= {}; }
   }
-  s.settings = { ...(s.settings || {}) };
+  for (const prop of Object.values(s.proposals)) prop.status ||= 'pending';
+  s.settings = { totalTurns: CONFIG.defaults.totalTurns, turnSeconds: CONFIG.defaults.turnSeconds, totalCountries: CONFIG.defaults.totalCountries, mapSeed: 777, ...(s.settings || {}) };
   for (const p of Object.values(s.players)) {
     p.profileComplete = !!p.profileComplete;
     p.readyNext = !!p.readyNext;
     p.donePlanning = !!p.donePlanning;
+    if (p.profile) {
+      p.profile.avatar = sanitizeAvatar(p.profile.avatar);
+      p.profile.flag = sanitizeFlag(p.profile.flag);
+      p.profile.govCustom = sanitizeGovCustom(p.profile.govCustom, p.profile.gov);
+    }
   }
   const defaultStats = { wars: 0, pacts: 0, trades: 0, sanctions: 0, good: 0, spies: 0, caughtSpies: 0, investigations: 0, conquests: 0, clonesEver: false, coups: 0, olympicsHosted: 0, turnsSurvived: 0 };
   for (const c of Object.values(s.countries)) {
@@ -1083,6 +1096,7 @@ function normalizeState(s) {
     c.flag = sanitizeFlag(c.flag);
     c.govCustom = sanitizeGovCustom(c.govCustom, c.gov);
     c.alive = c.alive !== false;
+    if (!TIMEOUT_POLICIES.some((t) => t.id === c.timeoutPolicy)) c.timeoutPolicy = c.govCustom?.timeoutPolicy || TIMEOUT_POLICIES[0]?.id || 'safe';
     c.ap = c.ap || 0;
     c.missedTurns = c.missedTurns || 0;
     c.lastActiveTurn = c.lastActiveTurn || 0;
@@ -1152,6 +1166,7 @@ export function reduce(room, action, now) {
     }
     case 'submitAction': {
       if (s.phase !== 'planning') return undefined;
+      s.queue ||= {}; s.proposals ||= {};
       const c = humanCountry(s, action.pid);
       if (!c || !c.alive || c.automated) return undefined;
       const def = ACTIONS[action.action];
@@ -1204,6 +1219,7 @@ export function reduce(room, action, now) {
       const c = humanCountry(s, action.pid);
       const pe = c?.pendingEvents?.[action.eventUid];
       if (!c || !pe) return undefined;
+      s.eventChoices ||= {};
       s.eventChoices[c.id + ':' + pe.uid] = { opt: action.opt ? 1 : 0, at: now };
       markActive(s, c);
       if (allHumansDone(s)) resolveTurn(s, now);
@@ -1216,6 +1232,7 @@ export function reduce(room, action, now) {
       const owner = humanCountry(s, action.pid);
       if (owner && action.countryId === owner.id) return undefined;
       const key = action.countryId + ':' + action.eventUid;
+      s.spectatorVotes ||= {};
       if (!s.spectatorVotes[key]) s.spectatorVotes[key] = {};
       s.spectatorVotes[key][action.pid] = { pid: action.pid, opt: action.opt ? 1 : 0, at: now };
       return s;

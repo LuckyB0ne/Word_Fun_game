@@ -9,13 +9,15 @@ let room = initialRoom('WGTEST', 'p1', now, { totalTurns: 5, turnSeconds: 60, to
 
 // Имитация Firebase: пустые объекты/массивы исчезают, массивы становятся объектами.
 function firebaseStrip(v) {
+  if (v === null || v === undefined) return undefined;
   if (Array.isArray(v)) {
-    if (!v.length) return undefined;
     const o = {};
     v.forEach((item, i) => { const sv = firebaseStrip(item); if (sv !== undefined) o[i] = sv; });
-    return Object.keys(o).length ? o : undefined;
+    const keys = Object.keys(o).sort((a, b) => Number(a) - Number(b));
+    if (!keys.length) return undefined;
+    return keys.every((k, i) => Number(k) === i) ? keys.map((k) => o[k]) : o;
   }
-  if (v && typeof v === 'object') {
+  if (typeof v === 'object') {
     const o = {};
     for (const [k, val] of Object.entries(v)) { const sv = firebaseStrip(val); if (sv !== undefined) o[k] = sv; }
     return Object.keys(o).length ? o : undefined;
